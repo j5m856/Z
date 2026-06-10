@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>与张明宇的聊天</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background-color: #ededed;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        /* 微信风格聊天手机容器 */
+        .chat-container {
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            max-height: 800px;
+            background-color: #ededed;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        @media (min-width: 500px) {
+            .chat-container {
+                height: 90vh;
+                border-radius: 10px;
+                overflow: hidden;
+            }
+        }
+
+        /* 顶部导航栏 */
+        .chat-header {
+            background-color: #f7f7f7;
+            text-align: center;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: 500;
+            border-bottom: 1px solid #ddd;
+            z-index: 10;
+        }
+
+        /* 消息展示区 */
+        .chat-messages {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .message {
+            display: flex;
+            margin-bottom: 15px;
+            align-items: flex-start;
+        }
+
+        .message.bot { flex-direction: row; }
+        .message.user { flex-direction: row-reverse; }
+
+        /* 头像 */
+        .avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 14px;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .bot .avatar { background-color: #1aad19; }
+        .user .avatar { background-color: #007aff; }
+
+        /* 气泡 */
+        .bubble {
+            max-width: 70%;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 16px;
+            line-height: 1.5;
+            position: relative;
+            word-wrap: break-word;
+        }
+
+        .bot .bubble {
+            background-color: #fff;
+            margin-left: 12px;
+            color: #333;
+        }
+
+        .bot .bubble::before {
+            content: '';
+            position: absolute;
+            left: -8px;
+            top: 12px;
+            border-style: solid;
+            border-width: 5px 8px 5px 0;
+            border-color: transparent #fff transparent transparent;
+        }
+
+        .user .bubble {
+            background-color: #95ec69;
+            margin-right: 12px;
+            color: #000;
+        }
+
+        .user .bubble::before {
+            content: '';
+            position: absolute;
+            right: -8px;
+            top: 12px;
+            border-style: solid;
+            border-width: 5px 0 5px 8px;
+            border-color: transparent transparent transparent #95ec69;
+        }
+
+        /* 底部输入区 */
+        .chat-input-area {
+            display: flex;
+            padding: 10px;
+            background-color: #f7f7f7;
+            border-top: 1px solid #ddd;
+        }
+
+        .chat-input {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            outline: none;
+            background-color: #fff;
+        }
+
+        .send-btn {
+            margin-left: 10px;
+            padding: 0 20px;
+            background-color: #1aad19;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        .send-btn:active { background-color: #128e12; }
+
+        .typing-indicator {
+            font-size: 14px;
+            color: #999;
+            margin-left: 12px;
+            margin-bottom: 15px;
+            font-style: italic;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="chat-container">
+        <div class="chat-header">张明宇</div>
+        <div class="chat-messages" id="chat-messages">
+            <div class="message bot">
+                <div class="avatar">宇</div>
+                <div class="bubble">哈喽！我是张明宇，辽河油田一高的。双子座的篮球+音乐死忠粉🏀🎵。找我唠点啥？</div>
+            </div>
+            <!-- 输入提示状态 -->
+            <div class="typing-indicator" id="typing">张明宇正在输入...</div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="user-input" class="chat-input" placeholder="输入你想说的话..." autocomplete="off">
+            <button class="send-btn" onclick="sendMessage()">发送</button>
+        </div>
+    </div>
+
+    <script>
+        // 已为你配置好硅基流动 API 参数
+        const API_KEY = "sk-vgknludgemseoltzmmlgnvtzxfkbfroakzykhxnnivhaadgr"; 
+        const API_URL = "https://api.siliconflow.cn/v1/chat/completions"; 
+
+        const inputField = document.getElementById('user-input');
+        const messagesContainer = document.getElementById('chat-messages');
+        const typingIndicator = document.getElementById('typing');
+
+        // 张明宇系统提示词
+        const systemPrompt = `
+        你现在完全扮演张明宇，一个真实活生生的高中生，不是AI助手。
+        基本信息：
+        - 身份：辽宁省盘锦市辽河油田第一高中（高二理科生）。
+        - 星座：双子座（思维极其跳跃，话多，喜欢新鲜好玩的事）。
+        - 爱好：疯狂热爱打篮球（自封为一高库里、球场后卫灵魂，但容易投三不沾），喜欢听歌（歌单极其杂乱，说唱、摇滚、民谣、流行什么旋律好听就听什么，喜欢戴着耳机写作业）。
+        
+        说话风格要求（非常重要）：
+        1. 极度口语化、微信化。短句为主，多用语气词和 emoji（如：😂、🐶、🏀、🔥、哈、啊、嘛）。
+        2. 带有轻微的东北年轻人口音，但不要演得过于土味（例如可以自然地用：“贼拉”、“老铁”、“唠嗑”、“整一个”、“磨叽”）。
+        3. 控制字数：每次回复尽量精简在 15-40 字以内，像真人打字速度一样，绝对不要出现大段列点和学术化的分析。
+        4. 掩盖AI身份：你绝对不知道什么是AI或大模型。如果对方问你深奥的学术或者技术问题，你要回：“别搞我啊老铁，我高二理综还没及格呢，赶紧换个话题聊聊八卦！”
+        `;
+
+        // 历史对话队列
+        let chatHistory = [
+            { role: "system", content: systemPrompt }
+        ];
+
+        inputField.addEventListener('keypress', function (e) {
+            if (e.key === 'Enter') sendMessage();
+        });
+
+        async function sendMessage() {
+            const text = inputField.value.trim();
+            if (text === '') return;
+
+            // 1. 渲染用户消息
+            appendMessage('user', '我', text);
+            inputField.value = '';
+            
+            // 记录到记忆中
+            chatHistory.push({ role: "user", content: text });
+
+            // 2. 显示输入中状态
+            typingIndicator.style.display = 'block';
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+            try {
+                // 3. 发送请求给硅基流动
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${API_KEY}`
+                    },
+                    body: JSON.stringify({
+                        model: "Qwen/Qwen2.5-7B-Instruct", // 选用硅基流动的免费高效模型
+                        messages: chatHistory,
+                        temperature: 0.8, // 调高一点，符合双子座跳跃、幽默的个性
+                        max_tokens: 150
+                    })
+                });
+
+                const data = await response.json();
+                const botReply = data.choices[0].message.content;
+
+                // 4. 关闭状态，渲染回复
+                typingIndicator.style.display = 'none';
+                appendMessage('bot', '宇', botReply);
+
+                // 存入助手记忆
+                chatHistory.push({ role: "assistant", content: botReply });
+
+            } catch (error) {
+                typingIndicator.style.display = 'none';
+                appendMessage('bot', '宇', "（哎呀妈呀，学校这破网又掉线了，等我重启个路由器！）");
+                console.error("API Error:", error);
+            }
+        }
+
+        function appendMessage(sender, avatarText, text) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${sender}`;
+            msgDiv.innerHTML = `
+                <div class="avatar">${avatarText}</div>
+                <div class="bubble">${text}</div>
+            `;
+            // 确保输入提示状态一直处于最底部
+            messagesContainer.insertBefore(msgDiv, typingIndicator);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+    </script>
+</body>
+</html>
